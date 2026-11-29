@@ -2840,6 +2840,154 @@ document.addEventListener("DOMContentLoaded", async function () {
         });
     }
 
+
+    // ========================================
+    // ADVERTISER PAYMENT SUBMISSION
+    // SAFE TEST MODE DOES NOT CONTACT SUPABASE
+    // ========================================
+
+    const advertiserPaymentForm =
+        document.getElementById("advertiserPaymentForm");
+    const paymentTestMode =
+        document.getElementById("advertiserPaymentTestMode");
+    const paymentProof =
+        document.getElementById("advertiserPaymentProof");
+    const paymentProofLabel =
+        document.getElementById("advertiserPaymentProofLabel");
+    const paymentMessage =
+        document.getElementById("advertiserPaymentMessage");
+    const paymentButton =
+        document.getElementById("advertiserPaymentButton");
+
+    function updatePaymentProofRequirement() {
+        if (!paymentProof) return;
+        const safeMode = Boolean(paymentTestMode?.checked);
+        paymentProof.required = !safeMode;
+        paymentProof.disabled = safeMode;
+        if (paymentProofLabel) {
+            paymentProofLabel.textContent = safeMode
+                ? "(not needed in safe test mode)"
+                : "(required for real payments)";
+        }
+        if (safeMode) paymentProof.value = "";
+    }
+
+    if (paymentTestMode) {
+        paymentTestMode.addEventListener("change", updatePaymentProofRequirement);
+        updatePaymentProofRequirement();
+    }
+
+    if (advertiserPaymentForm) {
+        advertiserPaymentForm.addEventListener("submit", async function (event) {
+            event.preventDefault();
+
+            if (!paymentMessage) return;
+
+            if (!currentUser || !currentUser.id) {
+                paymentMessage.textContent =
+                    "Please log in before submitting payment details.";
+                paymentMessage.style.color = "#ff7777";
+                return;
+            }
+
+            const advertisementId =
+                document.getElementById("paymentAdvertisementId")?.value || "";
+            const paymentMethod =
+                document.getElementById("advertiserPaymentMethod")?.value || "";
+            const amount = Number(
+                document.getElementById("advertiserPaymentAmount")?.value
+            );
+            const paymentReference =
+                document.getElementById("advertiserPaymentReference")?.value.trim() || "";
+            const proofURL = paymentProof?.value.trim() || "";
+            const safeMode = Boolean(paymentTestMode?.checked);
+
+            if (!advertisementId || !paymentMethod || !paymentReference) {
+                paymentMessage.textContent =
+                    "Please select an approved campaign, payment method and enter a payment reference.";
+                paymentMessage.style.color = "#ff7777";
+                return;
+            }
+
+            if (!Number.isFinite(amount) || amount < 1) {
+                paymentMessage.textContent =
+                    "Please enter a valid payment amount of at least USD $1.";
+                paymentMessage.style.color = "#ff7777";
+                return;
+            }
+
+            if (!safeMode) {
+                let validProofURL = false;
+                try {
+                    const parsedProofURL = new URL(proofURL);
+                    validProofURL = parsedProofURL.protocol === "https:";
+                } catch (_) {
+                    validProofURL = false;
+                }
+
+                if (!validProofURL) {
+                    paymentMessage.textContent =
+                        "For a real payment submission, please enter a valid HTTPS proof-of-payment URL.";
+                    paymentMessage.style.color = "#ff7777";
+                    return;
+                }
+            }
+
+            // Safe test mode is intentionally local-only.
+            // It must never insert a payment or add campaign funds.
+            if (safeMode) {
+                paymentMessage.textContent =
+                    "SAFE TEST PASSED. Your form fields are working. Nothing was sent to Supabase, no payment was recorded, and no campaign funds were added.";
+                paymentMessage.style.color = "#00e5a0";
+                return;
+            }
+
+            if (paymentButton) {
+                paymentButton.disabled = true;
+                paymentButton.textContent = "SUBMITTING...";
+            }
+            paymentMessage.textContent =
+                "Submitting payment details for administrator verification...";
+            paymentMessage.style.color = "#ffcf70";
+
+            try {
+                const { error } = await db
+                    .from("advertiser_payment_submissions")
+                    .insert({
+                        advertisement_id: advertisementId,
+                        advertiser_user_id: currentUser.id,
+                        amount: amount,
+                        currency: "USD",
+                        payment_method: paymentMethod,
+                        payment_reference: paymentReference,
+                        proof_url: proofURL,
+                        status: "pending_verification"
+                    });
+
+                if (error) throw error;
+
+                paymentMessage.textContent =
+                    "Payment details submitted. Your payment is pending independent administrator verification. Campaign funds have not yet been added.";
+                paymentMessage.style.color = "#00e5a0";
+                advertiserPaymentForm.reset();
+                updatePaymentProofRequirement();
+
+            } catch (error) {
+                console.error("Advertiser payment submission error:", error);
+                paymentMessage.textContent =
+                    "Payment submission failed: " +
+                    (error.message || "Please try again.");
+                paymentMessage.style.color = "#ff7777";
+
+            } finally {
+                if (paymentButton) {
+                    paymentButton.disabled = false;
+                    paymentButton.textContent = "SUBMIT PAYMENT FOR VERIFICATION";
+                }
+            }
+        });
+    }
+
     // ========================================
     // REGISTRATION
     // ========================================
