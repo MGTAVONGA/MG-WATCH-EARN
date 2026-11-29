@@ -530,15 +530,28 @@
             required
         >
 
+        <div style="background:#102b48;padding:14px;border-radius:8px;margin:14px 0;">
+            <label for="advertiserPaymentTestMode" style="display:flex;gap:10px;align-items:center;">
+                <input
+                    type="checkbox"
+                    id="advertiserPaymentTestMode"
+                    style="width:auto;margin:0;"
+                >
+                <strong>Enable SAFE TEST MODE (no real payment submission)</strong>
+            </label>
+            <p style="font-size:13px;color:#ffd27a;margin:8px 0 0;">
+                Test mode only checks the form in your browser. It does not save a payment, contact the administrator, or add campaign funds.
+            </p>
+        </div>
+
         <label for="advertiserPaymentProof">
-            Proof of Payment URL
+            Proof of Payment URL <span id="advertiserPaymentProofLabel">(required for real payments)</span>
         </label>
 
         <input
             type="url"
             id="advertiserPaymentProof"
             placeholder="Paste HTTPS proof-of-payment link"
-            required
         >
 
         <button type="submit" id="advertiserPaymentButton">
@@ -555,10 +568,8 @@
     ></div>
 
     <p style="font-size:13px;color:#aaa;">
-        Your payment will remain pending until an administrator
-        independently verifies that the money has been received.
-        Submitting payment details does not add money to your
-        campaign balance.
+        Real payments remain pending until an administrator independently verifies receipt.
+        Safe test mode does not save a submission and never adds money to your campaign balance.
     </p>
 
 </div>
