@@ -471,7 +471,132 @@ document.addEventListener("DOMContentLoaded", async function () {
             if (currentUser) loadUserActivity(currentUser);
         });
 
+        createElement("hr", undefined, panel);
+        createElement("h2", "💸 WITHDRAW MONEY", panel);
+        createElement("p", "Minimum withdrawal: $100 USD. Requests are reviewed by the MG WATCH & EARN administration team.", panel);
+        const withdrawalForm = createElement("form", undefined, panel);
+        withdrawalForm.id = "mgWithdrawalForm";
+        withdrawalForm.style.cssText = "display:grid;gap:10px;max-width:520px;margin:15px 0;";
+        const withdrawalAmount = createElement("input", undefined, withdrawalForm);
+        withdrawalAmount.id = "mgWithdrawalAmount";
+        withdrawalAmount.type = "number";
+        withdrawalAmount.min = "100";
+        withdrawalAmount.step = "0.01";
+        withdrawalAmount.required = true;
+        withdrawalAmount.placeholder = "Withdrawal amount (USD) — minimum 100";
+        const withdrawalMethod = createElement("select", undefined, withdrawalForm);
+        withdrawalMethod.id = "mgWithdrawalMethod";
+        withdrawalMethod.required = true;
+        [
+            ["", "Select payment method"],
+            ["ecocash", "EcoCash (Zimbabwe)"],
+            ["bank_transfer", "Bank transfer"],
+            ["paypal", "PayPal"]
+        ].forEach(([value, label]) => {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = label;
+            withdrawalMethod.appendChild(option);
+        });
+        const withdrawalDetails = createElement("input", undefined, withdrawalForm);
+        withdrawalDetails.id = "mgWithdrawalDetails";
+        withdrawalDetails.type = "text";
+        withdrawalDetails.required = true;
+        withdrawalDetails.maxLength = 500;
+        withdrawalDetails.placeholder = "EcoCash number / bank details / PayPal email";
+        const withdrawalSubmit = createElement("button", "SUBMIT WITHDRAWAL REQUEST", withdrawalForm);
+        withdrawalSubmit.type = "submit";
+        styleAdminButton(withdrawalSubmit);
+        withdrawalForm.addEventListener("submit", async event => {
+            event.preventDefault();
+            if (!currentUser) return;
+            const amount = Number(withdrawalAmount.value);
+            if (!Number.isFinite(amount) || amount < 100) {
+                showMessage("Minimum withdrawal is $100.");
+                return;
+            }
+            const confirmed = window.confirm("Submit a withdrawal request for " + formatMoney(amount, "USD") + " using " + withdrawalMethod.value + "? Funds are deducted only after admin approval.");
+            if (!confirmed) return;
+            withdrawalSubmit.disabled = true;
+            withdrawalSubmit.textContent = "SUBMITTING...";
+            try {
+                const { data, error } = await db.rpc("request_withdrawal", {
+                    p_amount: amount,
+                    p_payment_method: withdrawalMethod.value,
+                    p_payment_details: withdrawalDetails.value.trim()
+                });
+                if (error) throw error;
+                if (!data || data.success !== true) throw new Error(data?.message || "Withdrawal request was not confirmed.");
+                showMessage(data.message || "Withdrawal request submitted.", true);
+                withdrawalForm.reset();
+                await loadUserWithdrawals(currentUser);
+            } catch (error) {
+                showMessage(explainError(error));
+            } finally {
+                withdrawalSubmit.disabled = false;
+                withdrawalSubmit.textContent = "SUBMIT WITHDRAWAL REQUEST";
+            }
+        });
+        const withdrawalSummary = createElement("h3", "Loading withdrawal requests...", panel);
+        withdrawalSummary.id = "mgMyWithdrawalSummary";
+        const withdrawalRefresh = createElement("button", "REFRESH WITHDRAWALS", panel);
+        withdrawalRefresh.type = "button";
+        styleAdminButton(withdrawalRefresh);
+        withdrawalRefresh.addEventListener("click", () => {
+            if (currentUser) loadUserWithdrawals(currentUser);
+        });
+        const withdrawalList = createElement("div", undefined, panel);
+        withdrawalList.id = "mgMyWithdrawals";
+
         return panel;
+    }
+
+    // ========================================
+    // USER WITHDRAWAL HISTORY
+    // ========================================
+
+    async function loadUserWithdrawals(user) {
+        if (!user || currentUser?.id !== user.id) return;
+        const panel = createUserActivityPanel();
+        if (!panel) return;
+        const list = panel.querySelector("#mgMyWithdrawals");
+        const summary = panel.querySelector("#mgMyWithdrawalSummary");
+        if (!list || !summary) return;
+        list.replaceChildren();
+        createElement("p", "Loading withdrawal requests...", list);
+        try {
+            const { data, error } = await db.from("withdrawals")
+                .select("id, amount, payment_method, status, created_at")
+                .eq("user_id", user.id)
+                .order("created_at", { ascending: false });
+            if (error) throw error;
+            if (currentUser?.id !== user.id) return;
+            const rows = data || [];
+            summary.textContent = "TOTAL WITHDRAWALS: " + rows.length +
+                " | PENDING: " + rows.filter(x => x.status === "pending").length +
+                " | APPROVED: " + rows.filter(x => x.status === "approved").length +
+                " | PAID: " + rows.filter(x => x.status === "paid").length +
+                " | REJECTED: " + rows.filter(x => x.status === "rejected").length;
+            list.replaceChildren();
+            if (!rows.length) {
+                createElement("p", "You have not submitted any withdrawal requests.", list);
+                return;
+            }
+            rows.forEach(row => {
+                const card = createElement("div", undefined, list);
+                card.style.cssText = "background:#102b48;padding:14px;margin:10px 0;border-radius:8px;border:1px solid #29445f;";
+                createElement("h3", formatMoney(row.amount, "USD"), card);
+                createElement("p", "Method: " + String(row.payment_method || "").replaceAll("_", " ").toUpperCase(), card);
+                createElement("p", "Date: " + formatDate(row.created_at), card);
+                const status = createElement("p", "STATUS: " + String(row.status || "unknown").toUpperCase(), card);
+                status.style.fontWeight = "bold";
+                status.style.color = row.status === "paid" ? "#00e5a0" : row.status === "pending" ? "#ffcf70" : row.status === "rejected" ? "#ff7777" : "white";
+            });
+        } catch (error) {
+            summary.textContent = "Could not load withdrawal history.";
+            list.replaceChildren();
+            createElement("p", explainError(error), list);
+        }
     }
 
     // ========================================
@@ -485,6 +610,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         if (!panel) return;
 
         panel.hidden = false;
+        loadUserWithdrawals(user);
 
         const rewardList = panel.querySelector("#mgMyRewardsList");
         const rewardSummary = panel.querySelector("#mgMyRewardSummary");
@@ -1716,6 +1842,100 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
     // ========================================
+    // ADMIN WITHDRAWAL MANAGEMENT
+    // ========================================
+
+    async function loadAdminWithdrawals(panel) {
+        const list = panel.querySelector("#mgAdminWithdrawalsList");
+        const count = panel.querySelector("#mgAdminWithdrawalCount");
+        const refresh = panel.querySelector("#mgRefreshWithdrawals");
+        if (!list || !count || !refresh) return;
+        refresh.disabled = true;
+        refresh.textContent = "LOADING...";
+        list.replaceChildren();
+        createElement("p", "Loading withdrawal requests...", list);
+        try {
+            const { data, error } = await db.rpc("admin_get_withdrawals");
+            if (error) throw error;
+            const rows = data || [];
+            count.textContent = "TOTAL: " + rows.length +
+                " | PENDING: " + rows.filter(x => x.status === "pending").length +
+                " | APPROVED: " + rows.filter(x => x.status === "approved").length +
+                " | PAID: " + rows.filter(x => x.status === "paid").length +
+                " | REJECTED: " + rows.filter(x => x.status === "rejected").length;
+            list.replaceChildren();
+            if (!rows.length) {
+                createElement("p", "No withdrawal requests found.", list);
+                return;
+            }
+            rows.forEach(row => {
+                const card = createElement("div", undefined, list);
+                card.style.cssText = "background:#102b48;padding:16px;margin:12px 0;border-radius:9px;border:1px solid #29445f;";
+                createElement("h3", formatMoney(row.amount, "USD"), card);
+                createElement("p", "User ID: " + row.user_id, card);
+                createElement("p", "Method: " + String(row.payment_method || "").replaceAll("_", " ").toUpperCase(), card);
+                createElement("p", "Payment details: " + (row.payment_details || "Not supplied"), card);
+                createElement("p", "Withdrawal ID: " + row.id, card);
+                createElement("p", "Submitted: " + formatDate(row.created_at), card);
+                const status = createElement("p", "STATUS: " + String(row.status || "unknown").toUpperCase(), card);
+                status.style.fontWeight = "bold";
+                status.style.color = row.status === "paid" ? "#00e5a0" : row.status === "pending" ? "#ffcf70" : row.status === "rejected" ? "#ff7777" : "white";
+                const actions = createElement("div", undefined, card);
+                actions.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;";
+                if (row.status === "pending") {
+                    const approve = createElement("button", "APPROVE & DEDUCT WALLET", actions);
+                    approve.type = "button"; styleAdminButton(approve);
+                    const reject = createElement("button", "REJECT REQUEST", actions);
+                    reject.type = "button"; styleAdminButton(reject, "#d93636"); reject.style.color = "white";
+                    approve.addEventListener("click", async () => {
+                        if (!window.confirm("Approve " + formatMoney(row.amount, "USD") + "? This immediately deducts the user's wallet. You must send the payment separately.")) return;
+                        approve.disabled = true; reject.disabled = true; approve.textContent = "PROCESSING...";
+                        try {
+                            const { data, error } = await db.rpc("admin_process_withdrawal", {p_withdrawal_id: row.id, p_decision: "approved"});
+                            if (error) throw error;
+                            if (!data || data.success !== true) throw new Error(data?.message || "Approval not confirmed.");
+                            showMessage(data.message, true);
+                            await Promise.all([loadAdminWithdrawals(panel), loadAdminWallets(panel), loadAdminTransactions(panel)]);
+                        } catch (error) { showMessage(explainError(error)); approve.disabled = false; reject.disabled = false; approve.textContent = "APPROVE & DEDUCT WALLET"; }
+                    });
+                    reject.addEventListener("click", async () => {
+                        if (!window.confirm("Reject this withdrawal? No wallet funds will be deducted.")) return;
+                        approve.disabled = true; reject.disabled = true; reject.textContent = "REJECTING...";
+                        try {
+                            const { data, error } = await db.rpc("admin_process_withdrawal", {p_withdrawal_id: row.id, p_decision: "rejected"});
+                            if (error) throw error;
+                            if (!data || data.success !== true) throw new Error(data?.message || "Rejection not confirmed.");
+                            showMessage(data.message, true);
+                            await loadAdminWithdrawals(panel);
+                        } catch (error) { showMessage(explainError(error)); approve.disabled = false; reject.disabled = false; reject.textContent = "REJECT REQUEST"; }
+                    });
+                } else if (row.status === "approved") {
+                    const paid = createElement("button", "MARK AS PAID", actions);
+                    paid.type = "button"; styleAdminButton(paid);
+                    paid.addEventListener("click", async () => {
+                        if (!window.confirm("Confirm that you have actually sent " + formatMoney(row.amount, "USD") + " to the user's selected payment method?")) return;
+                        paid.disabled = true; paid.textContent = "UPDATING...";
+                        try {
+                            const { data, error } = await db.rpc("admin_mark_withdrawal_paid", {p_withdrawal_id: row.id});
+                            if (error) throw error;
+                            if (!data || data.success !== true) throw new Error(data?.message || "Payment status not updated.");
+                            showMessage("Withdrawal marked as paid.", true);
+                            await loadAdminWithdrawals(panel);
+                        } catch (error) { showMessage(explainError(error)); paid.disabled = false; paid.textContent = "MARK AS PAID"; }
+                    });
+                }
+            });
+        } catch (error) {
+            console.error("Admin withdrawal loading error:", error);
+            list.replaceChildren();
+            createElement("p", "Could not load withdrawals: " + (error.message || "Unknown error"), list);
+        } finally {
+            refresh.disabled = false;
+            refresh.textContent = "REFRESH WITHDRAWALS";
+        }
+    }
+
+    // ========================================
     // ADMIN WALLET MANAGEMENT
     // ========================================
 
@@ -2704,6 +2924,20 @@ document.addEventListener("DOMContentLoaded", async function () {
                 fundingForm.addEventListener("submit", event => { event.preventDefault(); recordCampaignFunding(fundingForm,panel); });
                 createElement("p", "WARNING: This form records a payment reference; it does not verify or collect money. Never enter test or unpaid funds.", panel).style.cssText="color:#ffcf70;font-size:13px;";
 
+                // WITHDRAWAL MANAGEMENT
+                createElement("hr", undefined, panel);
+                createElement("h2", "💸 WITHDRAWAL MANAGEMENT", panel);
+                createElement("p", "Review withdrawal requests. Approving deducts the wallet; mark as paid only after sending the money.", panel);
+                const withdrawalCount = createElement("h3", "WITHDRAWALS: Loading...", panel);
+                withdrawalCount.id = "mgAdminWithdrawalCount";
+                const withdrawalRefresh = createElement("button", "REFRESH WITHDRAWALS", panel);
+                withdrawalRefresh.id = "mgRefreshWithdrawals";
+                withdrawalRefresh.type = "button";
+                styleAdminButton(withdrawalRefresh);
+                const withdrawalList = createElement("div", undefined, panel);
+                withdrawalList.id = "mgAdminWithdrawalsList";
+                withdrawalRefresh.addEventListener("click", () => loadAdminWithdrawals(panel));
+
                 // SECURITY NOTICE
 
                 createElement("hr", undefined, panel);
@@ -2728,7 +2962,8 @@ document.addEventListener("DOMContentLoaded", async function () {
                 loadAdminWallets(panel),
                 loadAdminTransactions(panel),
                 loadAdminAdvertiserPayments(panel),
-                loadAdminCampaignFunding(panel)
+                loadAdminCampaignFunding(panel),
+                loadAdminWithdrawals(panel)
             ]);
 
             return true;
