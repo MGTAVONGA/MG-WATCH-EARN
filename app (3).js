@@ -1898,6 +1898,160 @@ document.addEventListener("DOMContentLoaded", async function () {
 
 
     // ========================================
+    // ADMIN ADVERTISER PAYMENT VERIFICATION
+    // ========================================
+    async function loadAdminAdvertiserPayments(panel) {
+        const list = panel.querySelector("#mgAdminAdvertiserPaymentsList");
+        const count = panel.querySelector("#mgAdminAdvertiserPaymentCount");
+        const refresh = panel.querySelector("#mgRefreshAdvertiserPayments");
+        if (!list || !count || !refresh) return;
+
+        refresh.disabled = true;
+        refresh.textContent = "LOADING...";
+        list.replaceChildren();
+        createElement("p", "Loading advertiser payment submissions...", list);
+
+        try {
+            const { data, error } = await db
+                .from("advertiser_payment_submissions")
+                .select("id, advertisement_id, advertiser_user_id, amount, currency, payment_method, payment_reference, proof_url, status, admin_notes, created_at")
+                .order("created_at", { ascending: false });
+
+            if (error) throw error;
+
+            const payments = data || [];
+            const adIds = [...new Set(payments.map(x => x.advertisement_id).filter(Boolean))];
+            const titles = {};
+
+            if (adIds.length) {
+                const { data: ads, error: adsError } = await db
+                    .from("advertisements")
+                    .select("id, title")
+                    .in("id", adIds);
+                if (adsError) throw adsError;
+                (ads || []).forEach(ad => { titles[ad.id] = ad.title || "Advertisement"; });
+            }
+
+            list.replaceChildren();
+            const pendingCount = payments.filter(x => x.status === "pending_verification").length;
+            count.textContent = "PAYMENT SUBMISSIONS: " + payments.length + " | PENDING VERIFICATION: " + pendingCount;
+
+            if (!payments.length) {
+                createElement("p", "No advertiser payment submissions found.", list);
+                return;
+            }
+
+            payments.forEach(payment => {
+                const card = createElement("div", undefined, list);
+                card.style.cssText = "background:#102b48;padding:16px;margin:12px 0;border-radius:9px;border:1px solid #29445f;color:white;overflow-wrap:anywhere;";
+                createElement("h3", titles[payment.advertisement_id] || "Advertisement", card);
+                createElement("p", "Amount: " + formatMoney(payment.amount, payment.currency || "USD"), card);
+                createElement("p", "Payment method: " + String(payment.payment_method || "Unknown").replace(/_/g, " ").toUpperCase(), card);
+                createElement("p", "Payment reference: " + (payment.payment_reference || "Not supplied"), card);
+                createElement("p", "Advertiser user ID: " + (payment.advertiser_user_id || "Unknown"), card);
+                createElement("p", "Submitted: " + formatDate(payment.created_at), card);
+
+                if (payment.proof_url) {
+                    const proof = safeVideoURL(payment.proof_url);
+                    if (proof) {
+                        const link = createElement("a", "OPEN PROOF OF PAYMENT", card);
+                        link.href = proof;
+                        link.target = "_blank";
+                        link.rel = "noopener noreferrer";
+                        link.style.cssText = "display:inline-block;color:#00e5a0;font-weight:bold;margin:8px 0;";
+                    } else {
+                        createElement("p", "Proof link is not a valid HTTPS URL.", card);
+                    }
+                } else {
+                    createElement("p", "No proof-of-payment link supplied.", card);
+                }
+
+                const status = createElement("p", "STATUS: " + String(payment.status || "unknown").toUpperCase(), card);
+                status.style.cssText = "font-weight:bold;color:" + (payment.status === "pending_verification" ? "#ffcf70" : payment.status === "approved" ? "#00e5a0" : "#ff7777") + ";";
+                if (payment.admin_notes) createElement("p", "Admin notes: " + payment.admin_notes, card);
+
+                if (payment.status === "pending_verification") {
+                    const actions = createElement("div", undefined, card);
+                    const approve = createElement("button", "APPROVE VERIFIED PAYMENT", actions);
+                    approve.type = "button";
+                    styleAdminButton(approve);
+                    const reject = createElement("button", "REJECT PAYMENT", actions);
+                    reject.type = "button";
+                    styleAdminButton(reject, "#d93636");
+                    reject.style.color = "white";
+
+                    approve.addEventListener("click", async () => {
+                        const confirmed = window.confirm(
+                            "IMPORTANT: Have you independently checked your bank/mobile-money account and confirmed this exact payment was received, cleared and is not a test, duplicate, reversed or unpaid transaction?\n\nApproving will immediately add the payment amount to this campaign's sponsor funding. Continue only if the money is genuinely received."
+                        );
+                        if (!confirmed) return;
+                        approve.disabled = true;
+                        reject.disabled = true;
+                        approve.textContent = "VERIFYING...";
+                        try {
+                            const { data: resultData, error: reviewError } = await db.rpc("admin_review_advertiser_payment", {
+                                p_submission_id: payment.id,
+                                p_decision: "approved",
+                                p_admin_notes: "Payment independently verified as received and approved."
+                            });
+                            if (reviewError) throw reviewError;
+                            const result = Array.isArray(resultData) ? resultData[0] : resultData;
+                            if (!result || result.success !== true) throw new Error(result?.message || "Payment approval was not accepted.");
+                            showMessage(result.message || "Payment approved and campaign funding updated.", true);
+                            await Promise.all([
+                                loadAdminAdvertiserPayments(panel),
+                                loadAdminCampaignFunding(panel)
+                            ]);
+                        } catch (reviewError) {
+                            showMessage("Could not approve payment: " + (reviewError.message || "Unknown error"));
+                            approve.disabled = false;
+                            reject.disabled = false;
+                            approve.textContent = "APPROVE VERIFIED PAYMENT";
+                        }
+                    });
+
+                    reject.addEventListener("click", async () => {
+                        const reason = window.prompt("Enter the reason for rejecting this payment submission:");
+                        if (reason === null) return;
+                        if (!reason.trim()) {
+                            window.alert("A rejection reason is required.");
+                            return;
+                        }
+                        approve.disabled = true;
+                        reject.disabled = true;
+                        reject.textContent = "REJECTING...";
+                        try {
+                            const { data: resultData, error: reviewError } = await db.rpc("admin_review_advertiser_payment", {
+                                p_submission_id: payment.id,
+                                p_decision: "rejected",
+                                p_admin_notes: reason.trim()
+                            });
+                            if (reviewError) throw reviewError;
+                            const result = Array.isArray(resultData) ? resultData[0] : resultData;
+                            if (!result || result.success !== true) throw new Error(result?.message || "Payment rejection was not accepted.");
+                            showMessage(result.message || "Payment submission rejected.", true);
+                            await loadAdminAdvertiserPayments(panel);
+                        } catch (reviewError) {
+                            showMessage("Could not reject payment: " + (reviewError.message || "Unknown error"));
+                            approve.disabled = false;
+                            reject.disabled = false;
+                            reject.textContent = "REJECT PAYMENT";
+                        }
+                    });
+                }
+            });
+        } catch (error) {
+            console.error("Admin advertiser payment loading error:", error);
+            list.replaceChildren();
+            createElement("p", "Could not load advertiser payments: " + (error.message || "Unknown error"), list);
+            count.textContent = "PAYMENT SUBMISSIONS: UNAVAILABLE";
+        } finally {
+            refresh.disabled = false;
+            refresh.textContent = "REFRESH ADVERTISER PAYMENTS";
+        }
+    }
+
+    // ========================================
     // ADMIN CAMPAIGN FUNDING MANAGEMENT
     // ========================================
     async function loadAdminCampaignFunding(panel) {
@@ -2840,100 +2994,115 @@ document.addEventListener("DOMContentLoaded", async function () {
         });
     }
 
+
     // ========================================
-    // ADVERTISER PAYMENT SUBMISSION + SAFE TEST MODE
+    // ADVERTISER PAYMENT SUBMISSION
+    // SAFE TEST MODE DOES NOT CONTACT SUPABASE
     // ========================================
 
     const advertiserPaymentForm =
         document.getElementById("advertiserPaymentForm");
+    const paymentTestMode =
+        document.getElementById("advertiserPaymentTestMode");
+    const paymentProof =
+        document.getElementById("advertiserPaymentProof");
+    const paymentProofLabel =
+        document.getElementById("advertiserPaymentProofLabel");
+    const paymentMessage =
+        document.getElementById("advertiserPaymentMessage");
+    const paymentButton =
+        document.getElementById("advertiserPaymentButton");
+
+    function updatePaymentProofRequirement() {
+        if (!paymentProof) return;
+        const safeMode = Boolean(paymentTestMode?.checked);
+        paymentProof.required = !safeMode;
+        paymentProof.disabled = safeMode;
+        if (paymentProofLabel) {
+            paymentProofLabel.textContent = safeMode
+                ? "(not needed in safe test mode)"
+                : "(required for real payments)";
+        }
+        if (safeMode) paymentProof.value = "";
+    }
+
+    if (paymentTestMode) {
+        paymentTestMode.addEventListener("change", updatePaymentProofRequirement);
+        updatePaymentProofRequirement();
+    }
 
     if (advertiserPaymentForm) {
-        const paymentTestMode =
-            document.getElementById("advertiserPaymentTestMode");
-        const paymentProof =
-            document.getElementById("advertiserPaymentProof");
-        const paymentProofLabel =
-            document.getElementById("advertiserPaymentProofLabel");
-        const paymentMessage =
-            document.getElementById("advertiserPaymentMessage");
-        const paymentButton =
-            document.getElementById("advertiserPaymentButton");
-
-        function updatePaymentProofRequirement() {
-            const testMode = Boolean(paymentTestMode?.checked);
-            if (paymentProof) {
-                paymentProof.required = !testMode;
-                paymentProof.disabled = testMode;
-                if (testMode) paymentProof.value = "";
-            }
-            if (paymentProofLabel) {
-                paymentProofLabel.textContent = testMode
-                    ? "(not needed in safe test mode)"
-                    : "(required for real payments)";
-            }
-            if (paymentButton) {
-                paymentButton.textContent = testMode
-                    ? "RUN SAFE FORM TEST"
-                    : "SUBMIT PAYMENT FOR VERIFICATION";
-            }
-        }
-
-        if (paymentTestMode) {
-            paymentTestMode.addEventListener("change", updatePaymentProofRequirement);
-            updatePaymentProofRequirement();
-        }
-
         advertiserPaymentForm.addEventListener("submit", async function (event) {
             event.preventDefault();
+
             if (!paymentMessage) return;
 
-            const testMode = Boolean(paymentTestMode?.checked);
+            if (!currentUser || !currentUser.id) {
+                paymentMessage.textContent =
+                    "Please log in before submitting payment details.";
+                paymentMessage.style.color = "#ff7777";
+                return;
+            }
+
             const advertisementId =
                 document.getElementById("paymentAdvertisementId")?.value || "";
-            const method =
+            const paymentMethod =
                 document.getElementById("advertiserPaymentMethod")?.value || "";
             const amount = Number(
                 document.getElementById("advertiserPaymentAmount")?.value
             );
-            const reference =
+            const paymentReference =
                 document.getElementById("advertiserPaymentReference")?.value.trim() || "";
             const proofURL = paymentProof?.value.trim() || "";
+            const safeMode = Boolean(paymentTestMode?.checked);
 
-            paymentMessage.style.color = "#ff7777";
-
-            if (!currentUser?.id) {
-                paymentMessage.textContent = "Please sign in before using advertiser payments.";
+            if (!advertisementId || !paymentMethod || !paymentReference) {
+                paymentMessage.textContent =
+                    "Please select an approved campaign, payment method and enter a payment reference.";
+                paymentMessage.style.color = "#ff7777";
                 return;
             }
 
-            if (!advertisementId || !method || !reference ||
-                !Number.isFinite(amount) || amount < 1) {
-                paymentMessage.textContent = "Please complete the campaign, payment method, amount and reference fields.";
+            if (!Number.isFinite(amount) || amount < 1) {
+                paymentMessage.textContent =
+                    "Please enter a valid payment amount of at least USD $1.";
+                paymentMessage.style.color = "#ff7777";
                 return;
             }
 
-            if (!testMode && !proofURL) {
-                paymentMessage.textContent = "Please provide your proof-of-payment HTTPS link for a real payment.";
-                return;
+            if (!safeMode) {
+                let validProofURL = false;
+                try {
+                    const parsedProofURL = new URL(proofURL);
+                    validProofURL = parsedProofURL.protocol === "https:";
+                } catch (_) {
+                    validProofURL = false;
+                }
+
+                if (!validProofURL) {
+                    paymentMessage.textContent =
+                        "For a real payment submission, please enter a valid HTTPS proof-of-payment URL.";
+                    paymentMessage.style.color = "#ff7777";
+                    return;
+                }
             }
 
-            if (!testMode && !safeVideoURL(proofURL)) {
-                paymentMessage.textContent = "Please enter a valid HTTPS proof-of-payment link.";
-                return;
-            }
-
-            if (testMode) {
-                // Deliberately browser-only: no database call, no test row, no funding change.
-                paymentMessage.style.color = "#00e5a0";
+            // Safe test mode is intentionally local-only.
+            // It must never insert a payment or add campaign funds.
+            if (safeMode) {
                 paymentMessage.textContent =
                     "SAFE TEST PASSED. Your form fields are working. Nothing was sent to Supabase, no payment was recorded, and no campaign funds were added.";
+                paymentMessage.style.color = "#00e5a0";
                 return;
             }
 
-            paymentButton.disabled = true;
-            paymentButton.textContent = "SUBMITTING...";
+            if (paymentButton) {
+                paymentButton.disabled = true;
+                paymentButton.textContent = "SUBMITTING...";
+            }
+            paymentMessage.textContent =
+                "Submitting payment details for administrator verification...";
             paymentMessage.style.color = "#ffcf70";
-            paymentMessage.textContent = "Submitting payment details for administrator verification...";
 
             try {
                 const { error } = await db
@@ -2943,28 +3112,32 @@ document.addEventListener("DOMContentLoaded", async function () {
                         advertiser_user_id: currentUser.id,
                         amount: amount,
                         currency: "USD",
-                        payment_method: method,
-                        payment_reference: reference,
-                        proof_url: proofURL
+                        payment_method: paymentMethod,
+                        payment_reference: paymentReference,
+                        proof_url: proofURL,
+                        status: "pending_verification"
                     });
 
                 if (error) throw error;
 
-                paymentMessage.style.color = "#00e5a0";
                 paymentMessage.textContent =
-                    "Payment details submitted. They remain pending until an administrator independently verifies receipt. No campaign funds have been added yet.";
+                    "Payment details submitted. Your payment is pending independent administrator verification. Campaign funds have not yet been added.";
+                paymentMessage.style.color = "#00e5a0";
                 advertiserPaymentForm.reset();
                 updatePaymentProofRequirement();
 
             } catch (error) {
                 console.error("Advertiser payment submission error:", error);
-                paymentMessage.style.color = "#ff7777";
                 paymentMessage.textContent =
-                    "Payment submission failed: " + (error.message || "Please try again.");
+                    "Payment submission failed: " +
+                    (error.message || "Please try again.");
+                paymentMessage.style.color = "#ff7777";
 
             } finally {
-                paymentButton.disabled = false;
-                updatePaymentProofRequirement();
+                if (paymentButton) {
+                    paymentButton.disabled = false;
+                    paymentButton.textContent = "SUBMIT PAYMENT FOR VERIFICATION";
+                }
             }
         });
     }
