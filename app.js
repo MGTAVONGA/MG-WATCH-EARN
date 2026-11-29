@@ -1916,25 +1916,23 @@ document.addEventListener("DOMContentLoaded", async function () {
                 .from("advertiser_payment_submissions")
                 .select("id, advertisement_id, advertiser_user_id, amount, currency, payment_method, payment_reference, proof_url, status, admin_notes, created_at")
                 .order("created_at", { ascending: false });
-
             if (error) throw error;
 
             const payments = data || [];
             const adIds = [...new Set(payments.map(x => x.advertisement_id).filter(Boolean))];
-            const titles = {};
-
+            let titleById = {};
             if (adIds.length) {
                 const { data: ads, error: adsError } = await db
                     .from("advertisements")
                     .select("id, title")
                     .in("id", adIds);
                 if (adsError) throw adsError;
-                (ads || []).forEach(ad => { titles[ad.id] = ad.title || "Advertisement"; });
+                (ads || []).forEach(ad => { titleById[ad.id] = ad.title || "Untitled campaign"; });
             }
 
             list.replaceChildren();
-            const pendingCount = payments.filter(x => x.status === "pending_verification").length;
-            count.textContent = "PAYMENT SUBMISSIONS: " + payments.length + " | PENDING VERIFICATION: " + pendingCount;
+            const pending = payments.filter(x => x.status === "pending_verification").length;
+            count.textContent = `PAYMENTS: ${payments.length} | PENDING VERIFICATION: ${pending}`;
 
             if (!payments.length) {
                 createElement("p", "No advertiser payment submissions found.", list);
@@ -1943,99 +1941,76 @@ document.addEventListener("DOMContentLoaded", async function () {
 
             payments.forEach(payment => {
                 const card = createElement("div", undefined, list);
-                card.style.cssText = "background:#102b48;padding:16px;margin:12px 0;border-radius:9px;border:1px solid #29445f;color:white;overflow-wrap:anywhere;";
-                createElement("h3", titles[payment.advertisement_id] || "Advertisement", card);
-                createElement("p", "Amount: " + formatMoney(payment.amount, payment.currency || "USD"), card);
-                createElement("p", "Payment method: " + String(payment.payment_method || "Unknown").replace(/_/g, " ").toUpperCase(), card);
-                createElement("p", "Payment reference: " + (payment.payment_reference || "Not supplied"), card);
-                createElement("p", "Advertiser user ID: " + (payment.advertiser_user_id || "Unknown"), card);
-                createElement("p", "Submitted: " + formatDate(payment.created_at), card);
-
-                if (payment.proof_url) {
-                    const proof = safeVideoURL(payment.proof_url);
-                    if (proof) {
-                        const link = createElement("a", "OPEN PROOF OF PAYMENT", card);
-                        link.href = proof;
-                        link.target = "_blank";
-                        link.rel = "noopener noreferrer";
-                        link.style.cssText = "display:inline-block;color:#00e5a0;font-weight:bold;margin:8px 0;";
-                    } else {
-                        createElement("p", "Proof link is not a valid HTTPS URL.", card);
-                    }
+                card.style.cssText = "background:#102b48;padding:16px;margin:12px 0;border-radius:9px;border:1px solid #29445f;overflow-wrap:anywhere;";
+                createElement("h3", titleById[payment.advertisement_id] || payment.advertisement_id || "Unknown campaign", card);
+                createElement("p", `Amount: ${formatMoney(payment.amount, payment.currency || "USD")}`, card);
+                createElement("p", `Payment method: ${payment.payment_method || "Not provided"}`, card);
+                createElement("p", `Payment reference: ${payment.payment_reference || "Not provided"}`, card);
+                createElement("p", `Advertiser user ID: ${payment.advertiser_user_id || "Unknown"}`, card);
+                createElement("p", `Submitted: ${formatDate(payment.created_at)}`, card);
+                const proof = safeVideoURL(payment.proof_url);
+                if (proof) {
+                    const link = createElement("a", "VIEW PAYMENT PROOF", card);
+                    link.href = proof;
+                    link.target = "_blank";
+                    link.rel = "noopener noreferrer";
+                    link.style.cssText = "display:inline-block;color:#00e5a0;margin:8px 0;";
                 } else {
-                    createElement("p", "No proof-of-payment link supplied.", card);
+                    createElement("p", "Payment proof: No valid HTTPS proof link supplied.", card);
                 }
 
-                const status = createElement("p", "STATUS: " + String(payment.status || "unknown").toUpperCase(), card);
-                status.style.cssText = "font-weight:bold;color:" + (payment.status === "pending_verification" ? "#ffcf70" : payment.status === "approved" ? "#00e5a0" : "#ff7777") + ";";
-                if (payment.admin_notes) createElement("p", "Admin notes: " + payment.admin_notes, card);
+                const status = createElement("p", `STATUS: ${String(payment.status || "unknown").toUpperCase()}`, card);
+                status.style.cssText = "font-weight:bold;color:" + (payment.status === "approved" ? "#00e5a0" : payment.status === "rejected" ? "#ff7777" : "#ffcf70");
+                if (payment.admin_notes) createElement("p", `Admin notes: ${payment.admin_notes}`, card);
 
                 if (payment.status === "pending_verification") {
                     const actions = createElement("div", undefined, card);
                     const approve = createElement("button", "APPROVE VERIFIED PAYMENT", actions);
                     approve.type = "button";
                     styleAdminButton(approve);
-                    const reject = createElement("button", "REJECT PAYMENT", actions);
-                    reject.type = "button";
-                    styleAdminButton(reject, "#d93636");
-                    reject.style.color = "white";
-
                     approve.addEventListener("click", async () => {
-                        const confirmed = window.confirm(
-                            "IMPORTANT: Have you independently checked your bank/mobile-money account and confirmed this exact payment was received, cleared and is not a test, duplicate, reversed or unpaid transaction?\n\nApproving will immediately add the payment amount to this campaign's sponsor funding. Continue only if the money is genuinely received."
-                        );
+                        const confirmed = window.confirm("Approve only if you independently confirmed the money has actually arrived, cleared, and is not a test, duplicate, reversed or unpaid transaction. Approval will add funds to this campaign. Have you verified receipt?");
                         if (!confirmed) return;
                         approve.disabled = true;
-                        reject.disabled = true;
-                        approve.textContent = "VERIFYING...";
                         try {
-                            const { data: resultData, error: reviewError } = await db.rpc("admin_review_advertiser_payment", {
+                            const { data: result, error: reviewError } = await db.rpc("admin_review_advertiser_payment", {
                                 p_submission_id: payment.id,
                                 p_decision: "approved",
                                 p_admin_notes: "Payment independently verified as received and approved."
                             });
                             if (reviewError) throw reviewError;
-                            const result = Array.isArray(resultData) ? resultData[0] : resultData;
-                            if (!result || result.success !== true) throw new Error(result?.message || "Payment approval was not accepted.");
-                            showMessage(result.message || "Payment approved and campaign funding updated.", true);
-                            await Promise.all([
-                                loadAdminAdvertiserPayments(panel),
-                                loadAdminCampaignFunding(panel)
-                            ]);
-                        } catch (reviewError) {
-                            showMessage("Could not approve payment: " + (reviewError.message || "Unknown error"));
+                            const response = Array.isArray(result) ? result[0] : result;
+                            if (response && response.success === false) throw new Error(response.message || "Payment approval failed.");
+                            showMessage(response?.message || "Verified payment approved and campaign funding updated.", true);
+                            await Promise.all([loadAdminAdvertiserPayments(panel), loadAdminCampaignFunding(panel)]);
+                        } catch (e) {
+                            showMessage("Could not approve payment: " + (e.message || "Unknown error"));
                             approve.disabled = false;
-                            reject.disabled = false;
-                            approve.textContent = "APPROVE VERIFIED PAYMENT";
                         }
                     });
 
+                    const reject = createElement("button", "REJECT PAYMENT", actions);
+                    reject.type = "button";
+                    styleAdminButton(reject, "#d93636");
+                    reject.style.color = "white";
                     reject.addEventListener("click", async () => {
-                        const reason = window.prompt("Enter the reason for rejecting this payment submission:");
-                        if (reason === null) return;
-                        if (!reason.trim()) {
-                            window.alert("A rejection reason is required.");
-                            return;
-                        }
-                        approve.disabled = true;
+                        const reason = window.prompt("Enter the reason for rejecting this payment:");
+                        if (!reason || !reason.trim()) return;
                         reject.disabled = true;
-                        reject.textContent = "REJECTING...";
                         try {
-                            const { data: resultData, error: reviewError } = await db.rpc("admin_review_advertiser_payment", {
+                            const { data: result, error: reviewError } = await db.rpc("admin_review_advertiser_payment", {
                                 p_submission_id: payment.id,
                                 p_decision: "rejected",
                                 p_admin_notes: reason.trim()
                             });
                             if (reviewError) throw reviewError;
-                            const result = Array.isArray(resultData) ? resultData[0] : resultData;
-                            if (!result || result.success !== true) throw new Error(result?.message || "Payment rejection was not accepted.");
-                            showMessage(result.message || "Payment submission rejected.", true);
+                            const response = Array.isArray(result) ? result[0] : result;
+                            if (response && response.success === false) throw new Error(response.message || "Payment rejection failed.");
+                            showMessage(response?.message || "Payment rejected.", true);
                             await loadAdminAdvertiserPayments(panel);
-                        } catch (reviewError) {
-                            showMessage("Could not reject payment: " + (reviewError.message || "Unknown error"));
-                            approve.disabled = false;
+                        } catch (e) {
+                            showMessage("Could not reject payment: " + (e.message || "Unknown error"));
                             reject.disabled = false;
-                            reject.textContent = "REJECT PAYMENT";
                         }
                     });
                 }
@@ -2044,7 +2019,7 @@ document.addEventListener("DOMContentLoaded", async function () {
             console.error("Admin advertiser payment loading error:", error);
             list.replaceChildren();
             createElement("p", "Could not load advertiser payments: " + (error.message || "Unknown error"), list);
-            count.textContent = "PAYMENT SUBMISSIONS: UNAVAILABLE";
+            count.textContent = "PAYMENTS: UNAVAILABLE";
         } finally {
             refresh.disabled = false;
             refresh.textContent = "REFRESH ADVERTISER PAYMENTS";
@@ -2696,6 +2671,20 @@ document.addEventListener("DOMContentLoaded", async function () {
                 );
 
 
+                // ADVERTISER PAYMENT VERIFICATION
+                createElement("hr", undefined, panel);
+                createElement("h2", "💳 ADVERTISER PAYMENT VERIFICATION", panel);
+                createElement("p", "Review payment submissions. A reference or proof image is not proof that money was received. Approve only after independently confirming cleared funds.", panel);
+                const advertiserPaymentCount = createElement("h3", "PAYMENTS: Loading...", panel);
+                advertiserPaymentCount.id = "mgAdminAdvertiserPaymentCount";
+                const advertiserPaymentRefresh = createElement("button", "REFRESH ADVERTISER PAYMENTS", panel);
+                advertiserPaymentRefresh.id = "mgRefreshAdvertiserPayments";
+                advertiserPaymentRefresh.type = "button";
+                styleAdminButton(advertiserPaymentRefresh);
+                const advertiserPaymentList = createElement("div", undefined, panel);
+                advertiserPaymentList.id = "mgAdminAdvertiserPaymentsList";
+                advertiserPaymentRefresh.addEventListener("click", () => loadAdminAdvertiserPayments(panel));
+
                 // CAMPAIGN FUNDING MANAGEMENT
                 createElement("hr", undefined, panel);
                 createElement("h2", "💰 CAMPAIGN FUNDING MANAGEMENT", panel);
@@ -2738,6 +2727,7 @@ document.addEventListener("DOMContentLoaded", async function () {
                 loadAdminRewards(panel),
                 loadAdminWallets(panel),
                 loadAdminTransactions(panel),
+                loadAdminAdvertiserPayments(panel),
                 loadAdminCampaignFunding(panel)
             ]);
 
