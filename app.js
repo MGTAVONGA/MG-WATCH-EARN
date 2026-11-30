@@ -474,6 +474,38 @@ document.addEventListener("DOMContentLoaded", async function () {
             if (currentUser) loadUserActivity(currentUser);
         });
 
+        // REFERRAL PROGRAMME
+        createElement("hr", undefined, panel);
+        const referralHeading = createElement("h2", "👥 INVITE FRIENDS", panel);
+        referralHeading.id = "referrals";
+        createElement("p", "Share your personal invitation link. Referral tracking is active; cash bonuses are not enabled.", panel);
+        const referralCodeLabel = createElement("p", "Your referral code: Loading...", panel);
+        referralCodeLabel.id = "mgReferralCode";
+        const referralLinkInput = createElement("input", undefined, panel);
+        referralLinkInput.id = "mgReferralLink";
+        referralLinkInput.type = "text";
+        referralLinkInput.readOnly = true;
+        referralLinkInput.style.cssText = "width:100%;max-width:520px;padding:10px;margin:6px 0;";
+        referralLinkInput.placeholder = "Your invitation link will appear here";
+        const referralCopy = createElement("button", "COPY INVITATION LINK", panel);
+        referralCopy.type = "button";
+        styleAdminButton(referralCopy);
+        referralCopy.addEventListener("click", async () => {
+            if (!referralLinkInput.value) return;
+            try {
+                await navigator.clipboard.writeText(referralLinkInput.value);
+                showMessage("Invitation link copied.", true);
+            } catch (_) {
+                referralLinkInput.focus();
+                referralLinkInput.select();
+                showMessage("Select and copy your invitation link.");
+            }
+        });
+        const referralStats = createElement("h3", "Loading referral statistics...", panel);
+        referralStats.id = "mgReferralStats";
+        const referralNote = createElement("small", "Referrals are counted after a new user registers through your link. No referral money is currently promised or credited.", panel);
+        referralNote.style.display = "block";
+
         createElement("hr", undefined, panel);
         const withdrawalHeading = createElement("h2", "💸 WITHDRAW MONEY", panel);
         withdrawalHeading.id = "withdraw";
@@ -604,6 +636,35 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
     // ========================================
+    // USER REFERRAL DASHBOARD
+    // ========================================
+
+    async function loadMyReferralStats(panel) {
+        const codeLabel = panel.querySelector("#mgReferralCode");
+        const linkInput = panel.querySelector("#mgReferralLink");
+        const stats = panel.querySelector("#mgReferralStats");
+        if (!codeLabel || !linkInput || !stats) return;
+        try {
+            const { data, error } = await db.rpc("get_my_referral_stats");
+            if (error) throw error;
+            const row = Array.isArray(data) ? data[0] : data;
+            if (!row || !row.referral_code) throw new Error("Referral code is not available for this account yet.");
+            const code = String(row.referral_code);
+            const inviteUrl = new URL(window.location.href);
+            inviteUrl.hash = "account";
+            inviteUrl.searchParams.set("ref", code);
+            codeLabel.textContent = "Your referral code: " + code;
+            linkInput.value = inviteUrl.toString();
+            stats.textContent = "PEOPLE INVITED: " + Number(row.referral_count || 0) +
+                " | QUALIFIED: " + Number(row.qualified_count || 0);
+        } catch (error) {
+            console.error("Referral dashboard error:", error);
+            codeLabel.textContent = "Your referral code could not be loaded.";
+            stats.textContent = explainError(error);
+        }
+    }
+
+    // ========================================
     // LOAD USER ACTIVITY
     // ========================================
 
@@ -615,6 +676,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
         panel.hidden = false;
         loadUserWithdrawals(user);
+        loadMyReferralStats(panel);
 
         const rewardList = panel.querySelector("#mgMyRewardsList");
         const rewardSummary = panel.querySelector("#mgMyRewardSummary");
@@ -3404,7 +3466,10 @@ document.addEventListener("DOMContentLoaded", async function () {
                 options: {
                     emailRedirectTo:
                         window.location.origin +
-                        window.location.pathname
+                        window.location.pathname,
+                    data: {
+                        referral_code: (new URLSearchParams(window.location.search).get("ref") || "").trim().toUpperCase()
+                    }
                 }
             });
 
