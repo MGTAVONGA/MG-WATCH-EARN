@@ -9,23 +9,102 @@
     <meta name="description" content="Watch entertainment, discover sponsored content and earn eligible rewards.">
     <meta name="theme-color" content="#080d1a">
 
+    <link rel="stylesheet" href="styles.css">
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="app.js" defer></script>
 
     <style>
-        :root{color-scheme:dark;--bg:#080d1a;--panel:#111d32;--panel2:#152741;--accent:#00e5a0;--text:#f4f7fb;--muted:#b8c5d6;--line:#263a55}
-        *{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:90px}body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,Helvetica,sans-serif;line-height:1.6}
-        header{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:18px;padding:14px clamp(16px,5vw,64px);background:#080d1aee;border-bottom:1px solid var(--line);backdrop-filter:blur(12px)}
-        header h1{margin:0;color:var(--accent);font-size:clamp(18px,3vw,25px)}nav{display:flex;gap:18px;flex-wrap:wrap}nav a,.dashboard-links a{color:var(--text);text-decoration:none}nav a:hover{color:var(--accent)}
-        .hero{padding:clamp(70px,12vw,130px) 20px;text-align:center;background:radial-gradient(ellipse at top,#153b50 0%,#0c1b30 48%,var(--bg) 100%)}.hero h2{font-size:clamp(34px,7vw,64px);line-height:1.1;margin:0 0 18px;color:var(--accent)}.hero p{max-width:680px;margin:0 auto 28px;color:var(--muted);font-size:18px}
-        section{max-width:1180px;margin:0 auto;padding:48px 20px}section>h2{text-align:center;margin:0 0 28px;font-size:clamp(25px,4vw,34px)}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px}.card,.dashboard-card{background:var(--panel);border:1px solid var(--line);padding:22px;border-radius:14px;margin-bottom:18px}.card h3,.dashboard-card h3{color:var(--accent);margin-top:0}.card p,.dashboard-card p{color:var(--muted)}
-        button{background:var(--accent);color:#06131c;border:0;border-radius:8px;padding:13px 20px;font-weight:800;cursor:pointer;transition:transform .15s,filter .15s}button:hover{filter:brightness(1.08);transform:translateY(-1px)}button:disabled{opacity:.55;cursor:wait;transform:none}
-        input,select,textarea{display:block;width:100%;padding:14px;margin:10px 0 16px;border:1px solid #344a66;border-radius:8px;background:#0b1628;color:var(--text);font:inherit}input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:1px}label{display:block;color:#e1eaf5;font-weight:600}
-        .dashboard-container{max-width:1180px;margin:auto;padding:20px}.dashboard-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:15px}.dashboard-card{margin-bottom:18px}.dashboard-card h3{margin-bottom:8px}.balance{font-size:28px;font-weight:800;color:white!important;margin:8px 0}.dashboard-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.dashboard-links a{display:block;background:var(--panel2);padding:15px;border:1px solid var(--line);border-radius:9px}.dashboard-links a:hover{border-color:var(--accent);color:var(--accent)}
-        .advertisement-card{background:#102b48;padding:20px;border:1px solid var(--line);border-radius:12px;margin:15px 0}.advertisement-card h3{color:var(--accent)}.advertisement-card video{width:100%;max-width:700px;display:block;margin-top:15px;border-radius:8px;background:#000}#advertisementMessage,#authMessage{padding:12px;margin:12px 0;color:var(--muted)}
-        footer{text-align:center;padding:36px 20px;border-top:1px solid var(--line);color:var(--muted)}footer h3{color:var(--accent)}[hidden]{display:none!important}
-        @media(max-width:680px){header{align-items:flex-start;flex-direction:column}nav{gap:12px;font-size:14px}.dashboard-container{padding:12px}.dashboard-card,.card{padding:17px}section{padding:35px 14px}}
+        .dashboard-container {
+            max-width: 1100px;
+            margin: auto;
+            padding: 20px;
+        }
+
+        .dashboard-card {
+            background: #1d2a3d;
+            padding: 25px;
+            border-radius: 12px;
+            text-align: left;
+            margin-bottom: 20px;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .dashboard-card h3 {
+            color: #00e5a0;
+        }
+
+        .dashboard-card p {
+            color: #ddd;
+        }
+
+        .balance {
+            font-size: 28px;
+            font-weight: bold;
+        }
+
+        .dashboard-links {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+        }
+
+        .dashboard-links a {
+            display: block;
+            background: #102b48;
+            color: white;
+            text-decoration: none;
+            padding: 18px;
+            border-radius: 8px;
+        }
+
+        .dashboard-links a:hover {
+            background: #075c51;
+        }
+
+        input {
+            display: block;
+            width: 100%;
+            padding: 14px;
+            margin: 12px 0;
+            border-radius: 6px;
+            border: none;
+            box-sizing: border-box;
+        }
+
+        .advertisement-card {
+            background: #102b48;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 15px 0;
+        }
+
+        .advertisement-card h3 {
+            color: #00e5a0;
+        }
+
+        .advertisement-card video {
+            width: 100%;
+            max-width: 650px;
+            display: block;
+            margin-top: 15px;
+            border-radius: 8px;
+        }
+
+        #advertisementMessage {
+            padding: 12px;
+            margin: 12px 0;
+            color: #ddd;
+        }
+
+        [hidden] {
+            display: none !important;
+        }
     </style>
 </head>
 
@@ -226,13 +305,13 @@
                 <div class="dashboard-card">
                     <h3>▶️ Videos Watched</h3>
                     <p class="balance">0</p>
-                    <small>Completed sponsored video views</small>
+                    <small>Activity tracking pending</small>
                 </div>
 
                 <div class="dashboard-card">
                     <h3>⭐ My Rewards</h3>
                     <p class="balance">$0.00</p>
-                    <small>Rewards awaiting verification or approval</small>
+                    <small>Eligible rewards pending activation</small>
                 </div>
 
             </div>
@@ -536,12 +615,56 @@
                     and interesting videos.
                 </p>
 
-                <p>Our movie and trailer catalogue is being prepared. Sponsored video campaigns are available in the Watch &amp; Earn section.</p>
+                <p>Coming soon.</p>
 
             </div>
 
-            <!-- Account activity, rewards, transactions and withdrawals are loaded securely after login. -->
-            <div id="mgUserActivityMount" aria-live="polite"></div>
+            <!-- REWARDS -->
+
+            <div class="dashboard-card" id="rewards">
+
+                <h2>⭐ MY REWARDS</h2>
+
+                <p>
+                    Track your verified rewards and activities.
+                </p>
+
+                <p>Coming soon.</p>
+
+            </div>
+
+            <!-- REFERRALS -->
+            <div class="dashboard-card" id="referrals">
+                <h2>👥 INVITE FRIENDS</h2>
+                <p>Sign in to access your personal referral code, invitation link and referral statistics.</p>
+                <p>Referral tracking is available. Referral cash bonuses are not currently enabled.</p>
+            </div>
+
+            <!-- WITHDRAWALS -->
+
+            <div class="dashboard-card" id="withdraw">
+
+                <h2>💰 WITHDRAW MONEY</h2>
+
+                <p>
+                    Withdrawal requests will be available
+                    once verified rewards and payment systems
+                    are activated.
+                </p>
+
+            </div>
+
+            <!-- TRANSACTIONS -->
+
+            <div class="dashboard-card" id="transactions">
+
+                <h2>📊 TRANSACTION HISTORY</h2>
+
+                <p>
+                    Your verified transactions will appear here.
+                </p>
+
+            </div>
 
             <button id="logoutButton">
                 LOGOUT
