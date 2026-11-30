@@ -399,7 +399,8 @@ document.addEventListener("DOMContentLoaded", async function () {
         ].join(";");
 
         createElement("hr", undefined, panel);
-        createElement("h2", "💰 MY REWARDS", panel);
+        const rewardsHeading = createElement("h2", "💰 MY REWARDS", panel);
+        rewardsHeading.id = "rewards";
 
         createElement(
             "p",
@@ -426,7 +427,8 @@ document.addEventListener("DOMContentLoaded", async function () {
         });
 
         createElement("hr", undefined, panel);
-        createElement("h2", "🎬 MY WATCH HISTORY", panel);
+        const historyHeading = createElement("h2", "🎬 MY WATCH HISTORY", panel);
+        historyHeading.id = "watch-history";
 
         createElement(
             "p",
@@ -443,7 +445,8 @@ document.addEventListener("DOMContentLoaded", async function () {
         historyList.id = "mgMyWatchHistory";
 
         createElement("hr", undefined, panel);
-        createElement("h2", "📊 MY TRANSACTIONS", panel);
+        const transactionsHeading = createElement("h2", "📊 MY TRANSACTIONS", panel);
+        transactionsHeading.id = "transactions";
 
         createElement(
             "p",
@@ -472,7 +475,8 @@ document.addEventListener("DOMContentLoaded", async function () {
         });
 
         createElement("hr", undefined, panel);
-        createElement("h2", "💸 WITHDRAW MONEY", panel);
+        const withdrawalHeading = createElement("h2", "💸 WITHDRAW MONEY", panel);
+        withdrawalHeading.id = "withdraw";
         createElement("p", "Minimum withdrawal: $100 USD. Requests are reviewed by the MG WATCH & EARN administration team.", panel);
         const withdrawalForm = createElement("form", undefined, panel);
         withdrawalForm.id = "mgWithdrawalForm";
