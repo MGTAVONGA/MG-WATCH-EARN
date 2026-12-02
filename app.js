@@ -58,6 +58,32 @@ document.addEventListener("DOMContentLoaded", async function () {
     const advertisementMessage =
         document.getElementById("advertisementMessage");
 
+    // MOVIE CATALOGUE SEARCH AND CATEGORY FILTERS
+    const movieSearch = document.getElementById("mgMovieSearch");
+    const movieCards = Array.from(document.querySelectorAll(".mg-movie-card"));
+    const movieFilters = Array.from(document.querySelectorAll(".mg-movie-filter"));
+    let activeMovieFilter = "all";
+
+    function filterMovieCatalogue() {
+        const term = (movieSearch?.value || "").trim().toLowerCase();
+        movieCards.forEach((card) => {
+            const categories = (card.dataset.category || "").split(/\s+/);
+            const searchable = (card.dataset.search || card.textContent || "").toLowerCase();
+            const categoryMatch = activeMovieFilter === "all" || categories.includes(activeMovieFilter);
+            const searchMatch = !term || searchable.includes(term);
+            card.hidden = !(categoryMatch && searchMatch);
+        });
+    }
+
+    movieFilters.forEach((button) => {
+        button.addEventListener("click", () => {
+            activeMovieFilter = button.dataset.filter || "all";
+            movieFilters.forEach((item) => item.classList.toggle("active", item === button));
+            filterMovieCatalogue();
+        });
+    });
+    movieSearch?.addEventListener("input", filterMovieCatalogue);
+
     const advertiserCampaignForm =
         document.getElementById("advertiserCampaignForm");
 
