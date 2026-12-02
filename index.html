@@ -105,6 +105,23 @@
         [hidden] {
             display: none !important;
         }
+
+        .mg-movie-toolbar { display:grid; gap:12px; margin:18px 0; }
+        #mgMovieSearch { width:100%; box-sizing:border-box; padding:12px 14px; border-radius:8px; border:1px solid #52647d; background:#101a2a; color:#fff; }
+        .mg-movie-filters { display:flex; flex-wrap:wrap; gap:8px; }
+        .mg-movie-filter { border:1px solid #52647d; background:#101a2a; color:#fff; border-radius:20px; padding:8px 13px; cursor:pointer; }
+        .mg-movie-filter.active { background:#00a978; border-color:#00e5a0; color:#06130f; font-weight:700; }
+        .mg-movie-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; }
+        .mg-movie-card { overflow:hidden; border:1px solid #34445b; border-radius:12px; background:#111d2e; }
+        .mg-movie-video { position:relative; aspect-ratio:16/9; background:#080d1a; }
+        .mg-movie-video iframe { width:100%; height:100%; border:0; }
+        .mg-movie-art { min-height:150px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:10px; background:linear-gradient(135deg,#182b48,#263b59); color:#fff; text-align:center; font-size:34px; }
+        .mg-movie-art strong { font-size:18px; } .mg-movie-art span { font-size:13px; color:#cbd5e1; }
+        .mg-movie-info { padding:15px; } .mg-movie-info h3 { margin:8px 0; color:#fff; }
+        .mg-movie-info p,.mg-movie-note { color:#cbd5e1; font-size:14px; line-height:1.5; }
+        .mg-movie-info a { color:#00e5a0; font-weight:700; text-decoration:none; }
+        .mg-movie-tag { color:#00e5a0; font-size:11px; font-weight:700; letter-spacing:1px; }
+        .mg-movie-card[hidden] { display:none !important; }
     </style>
 </head>
 
@@ -607,16 +624,39 @@
             <!-- MOVIES -->
 
             <div class="dashboard-card" id="movies">
-
                 <h2>🎬 MOVIES & TRAILERS</h2>
-
-                <p>
-                    Discover entertainment, movie trailers
-                    and interesting videos.
-                </p>
-
-                <p>Coming soon.</p>
-
+                <p>Explore movie genres and watch official trailer previews from film studios.</p>
+                <div class="mg-movie-toolbar">
+                    <input id="mgMovieSearch" type="search" placeholder="Search movies or genres..." aria-label="Search movies or genres">
+                    <div class="mg-movie-filters" role="group" aria-label="Filter movie categories">
+                        <button type="button" class="mg-movie-filter active" data-filter="all">All</button>
+                        <button type="button" class="mg-movie-filter" data-filter="action">Action</button>
+                        <button type="button" class="mg-movie-filter" data-filter="animation">Animation</button>
+                        <button type="button" class="mg-movie-filter" data-filter="comedy">Comedy</button>
+                        <button type="button" class="mg-movie-filter" data-filter="drama">Drama</button>
+                        <button type="button" class="mg-movie-filter" data-filter="family">Family</button>
+                        <button type="button" class="mg-movie-filter" data-filter="scifi">Sci-Fi</button>
+                    </div>
+                </div>
+                <div class="mg-movie-grid" id="mgMovieGrid">
+                    <article class="mg-movie-card" data-category="action scifi" data-search="spider man brand new day action science fiction superhero sony pictures 2026">
+                        <div class="mg-movie-video"><iframe src="https://www.youtube-nocookie.com/embed/62bIsvRcPv0" title="Spider-Man: Brand New Day official trailer - Sony Pictures Entertainment" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowfullscreen></iframe></div>
+                        <div class="mg-movie-info"><span class="mg-movie-tag">ACTION · SCI-FI</span><h3>Spider-Man: Brand New Day</h3><p>Official trailer from Sony Pictures Entertainment.</p><a href="https://www.youtube.com/watch?v=62bIsvRcPv0" target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a></div>
+                    </article>
+                    <article class="mg-movie-card" data-category="animation family comedy" data-search="animation family comedy disney pixar official trailers">
+                        <div class="mg-movie-art">🎨<strong>Animation & Family</strong><span>Official studio trailers</span></div>
+                        <div class="mg-movie-info"><span class="mg-movie-tag">ANIMATION · FAMILY</span><h3>Animated Movies</h3><p>Discover animated films and family previews from Disney studios.</p><a href="https://thewaltdisneycompany.com/trailers/" target="_blank" rel="noopener noreferrer">Explore Disney trailers ↗</a></div>
+                    </article>
+                    <article class="mg-movie-card" data-category="action drama scifi" data-search="warner bros action drama science fiction official trailers">
+                        <div class="mg-movie-art">🎞️<strong>Action & Drama</strong><span>Warner Bros. Pictures</span></div>
+                        <div class="mg-movie-info"><span class="mg-movie-tag">ACTION · DRAMA</span><h3>Warner Bros. Trailers</h3><p>Watch official movie previews from Warner Bros. Pictures SA.</p><a href="https://www.youtube.com/@WarnerBrosPicturesSA" target="_blank" rel="noopener noreferrer">Explore Warner Bros. trailers ↗</a></div>
+                    </article>
+                    <article class="mg-movie-card" data-category="action comedy drama" data-search="sony pictures action comedy drama official trailers">
+                        <div class="mg-movie-art">🍿<strong>Movie Highlights</strong><span>Sony Pictures Entertainment</span></div>
+                        <div class="mg-movie-info"><span class="mg-movie-tag">MOVIE HIGHLIGHTS</span><h3>Sony Pictures Trailers</h3><p>Browse official previews and new releases from Sony Pictures.</p><a href="https://www.youtube.com/@SonyPictures" target="_blank" rel="noopener noreferrer">Explore Sony Pictures trailers ↗</a></div>
+                    </article>
+                </div>
+                <p class="mg-movie-note">MG WATCH &amp; EARN shares trailer previews and links to official studio sources. Full copyrighted movies are not hosted here.</p>
             </div>
 
             <!-- REWARDS -->
