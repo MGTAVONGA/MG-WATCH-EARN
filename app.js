@@ -52,6 +52,14 @@ document.addEventListener("DOMContentLoaded", async function () {
     const dashboard = document.getElementById("userDashboard");
     const userEmail = document.getElementById("userEmail");
 
+    // Prefill an optional referral code from invitation links (?ref=CODE).
+    const referralFromURL = new URLSearchParams(window.location.search)
+        .get("ref");
+    const referralInput = document.getElementById("registerReferralCode");
+    if (referralInput && referralFromURL) {
+        referralInput.value = referralFromURL.trim().toUpperCase().slice(0, 8);
+    }
+
     const advertisementList =
         document.getElementById("advertisementList");
 
@@ -399,7 +407,8 @@ document.addEventListener("DOMContentLoaded", async function () {
         ].join(";");
 
         createElement("hr", undefined, panel);
-        createElement("h2", "💰 MY REWARDS", panel);
+        const rewardsHeading = createElement("h2", "💰 MY REWARDS", panel);
+        rewardsHeading.id = "rewards";
 
         createElement(
             "p",
@@ -426,7 +435,8 @@ document.addEventListener("DOMContentLoaded", async function () {
         });
 
         createElement("hr", undefined, panel);
-        createElement("h2", "🎬 MY WATCH HISTORY", panel);
+        const historyHeading = createElement("h2", "🎬 MY WATCH HISTORY", panel);
+        historyHeading.id = "watch-history";
 
         createElement(
             "p",
@@ -443,7 +453,8 @@ document.addEventListener("DOMContentLoaded", async function () {
         historyList.id = "mgMyWatchHistory";
 
         createElement("hr", undefined, panel);
-        createElement("h2", "📊 MY TRANSACTIONS", panel);
+        const transactionsHeading = createElement("h2", "📊 MY TRANSACTIONS", panel);
+        transactionsHeading.id = "transactions";
 
         createElement(
             "p",
@@ -472,7 +483,8 @@ document.addEventListener("DOMContentLoaded", async function () {
         });
 
         createElement("hr", undefined, panel);
-        createElement("h2", "💸 WITHDRAW MONEY", panel);
+        const withdrawalHeading = createElement("h2", "💸 WITHDRAW MONEY", panel);
+        withdrawalHeading.id = "withdraw";
         createElement("p", "Minimum withdrawal: $100 USD. Requests are reviewed by the MG WATCH & EARN administration team.", panel);
         const withdrawalForm = createElement("form", undefined, panel);
         withdrawalForm.id = "mgWithdrawalForm";
@@ -2944,7 +2956,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
                 const notice = createElement(
                     "p",
-                    "IMPORTANT SECURITY NOTICE: REWARD APPROVAL credits the user's USD wallet only when covered by verified sponsor funding. WITHDRAWAL APPROVAL deducts the requested amount from the user's wallet. Neither action sends money externally. Mark a withdrawal as PAID only after you have actually sent the money to the user's selected payment method.",
+                    "IMPORTANT: Only approve verified rewards covered by sponsor funding. Approval immediately credits the user's USD wallet. This does not send money to a bank account or mobile wallet.",
                     panel
                 );
 
@@ -3044,6 +3056,69 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
     // ========================================
+    // REFERRAL SYSTEM
+    // ========================================
+
+    async function loadReferralStats(user) {
+        const codeElement = document.getElementById("myReferralCode");
+        const countElement = document.getElementById("myReferralCount");
+        const qualifiedElement = document.getElementById("myQualifiedReferralCount");
+        const linkElement = document.getElementById("myReferralLink");
+        const messageElement = document.getElementById("referralMessage");
+        const copyButton = document.getElementById("copyReferralLinkButton");
+
+        if (!user || !codeElement) return;
+
+        try {
+            const { data, error } = await db.rpc("get_my_referral_stats");
+            if (error) throw error;
+
+            const stats = Array.isArray(data) ? data[0] : data;
+            if (!stats || !stats.referral_code) {
+                codeElement.textContent = "Not available yet";
+                if (messageElement) messageElement.textContent =
+                    "Your referral code has not been created. Please contact support.";
+                return;
+            }
+
+            const code = String(stats.referral_code).toUpperCase();
+            const invitationURL = new URL(window.location.href);
+            invitationURL.search = "";
+            invitationURL.hash = "account";
+            invitationURL.searchParams.set("ref", code);
+
+            codeElement.textContent = code;
+            if (countElement) countElement.textContent =
+                String(Number(stats.referral_count) || 0);
+            if (qualifiedElement) qualifiedElement.textContent =
+                String(Number(stats.qualified_count) || 0);
+            if (linkElement) linkElement.value = invitationURL.toString();
+
+            if (copyButton && !copyButton.dataset.bound) {
+                copyButton.dataset.bound = "true";
+                copyButton.addEventListener("click", async () => {
+                    if (!linkElement || !linkElement.value) return;
+                    try {
+                        await navigator.clipboard.writeText(linkElement.value);
+                        if (messageElement) messageElement.textContent =
+                            "Invitation link copied.";
+                    } catch (copyError) {
+                        linkElement.focus();
+                        linkElement.select();
+                        if (messageElement) messageElement.textContent =
+                            "Select and copy the invitation link.";
+                    }
+                });
+            }
+        } catch (error) {
+            console.error("Referral loading error:", error);
+            codeElement.textContent = "Could not load";
+            if (messageElement) messageElement.textContent =
+                "Referral details could not be loaded. Please refresh.";
+        }
+    }
+
+    // ========================================
     // LOAD USER ACCOUNT
     // ========================================
 
@@ -3078,6 +3153,7 @@ document.addEventListener("DOMContentLoaded", async function () {
                     loadWallet(user),
                     loadAdvertisements(),
                     loadUserActivity(user),
+                    loadReferralStats(user),
                     loadAdvertiserPaymentCampaigns(user),
                     checkAdminAccess(user)
                 ]);
@@ -3400,7 +3476,13 @@ document.addEventListener("DOMContentLoaded", async function () {
                 options: {
                     emailRedirectTo:
                         window.location.origin +
-                        window.location.pathname
+                        window.location.pathname,
+                    data: {
+                        referral_code: (
+                            document.getElementById("registerReferralCode")
+                                ?.value.trim().toUpperCase() || null
+                        )
+                    }
                 }
             });
 
