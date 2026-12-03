@@ -2555,6 +2555,106 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
     // ========================================
+    // ADMIN REFERRAL REWARDS MANAGEMENT
+    // ========================================
+
+    async function loadAdminReferralRewards(panel) {
+        const list = panel.querySelector("#mgAdminReferralRewardsList");
+        const summary = panel.querySelector("#mgAdminReferralRewardsSummary");
+        const refresh = panel.querySelector("#mgRefreshReferralRewards");
+        if (!list || !summary || !refresh) return;
+
+        refresh.disabled = true;
+        refresh.textContent = "LOADING...";
+        try {
+            const { data, error } = await db
+                .from("referral_rewards")
+                .select("id, referral_id, referrer_user_id, referred_user_id, bonus_amount, status, payment_reference, approved_by, approved_at, paid_at, created_at")
+                .order("created_at", { ascending: false });
+            if (error) throw error;
+
+            const rewards = data || [];
+            const count = status => rewards.filter(row => row.status === status).length;
+            summary.textContent = `TOTAL: ${rewards.length} | PENDING: ${count("pending")} | APPROVED: ${count("approved")} | PAID: ${count("paid")} | REJECTED: ${count("rejected")}`;
+            list.replaceChildren();
+
+            if (!rewards.length) {
+                createElement("p", "No qualified referral rewards yet.", list);
+                return;
+            }
+
+            rewards.forEach(reward => {
+                const card = createElement("div", undefined, list);
+                card.style.cssText = "background:#102b48;padding:16px;margin:12px 0;border-radius:9px;overflow-wrap:anywhere;";
+                createElement("h3", "Referral bonus: " + formatMoney(reward.bonus_amount, "USD"), card);
+                createElement("p", "Status: " + String(reward.status).toUpperCase(), card);
+                createElement("p", "Referrer user ID: " + reward.referrer_user_id, card);
+                createElement("p", "Referred user ID: " + reward.referred_user_id, card);
+                createElement("p", "Created: " + new Date(reward.created_at).toLocaleString(), card);
+                if (reward.payment_reference) createElement("p", "Payment reference: " + reward.payment_reference, card);
+
+                if (reward.status === "pending") {
+                    const approve = createElement("button", "APPROVE BONUS", card);
+                    approve.type = "button";
+                    styleAdminButton(approve);
+                    approve.addEventListener("click", async () => {
+                        if (!window.confirm("Approve this $1 referral bonus? Approval does not send money.")) return;
+                        approve.disabled = true;
+                        try {
+                            const { error: updateError } = await db.from("referral_rewards")
+                                .update({ status: "approved", approved_by: currentUser.id, approved_at: new Date().toISOString() })
+                                .eq("id", reward.id).eq("status", "pending");
+                            if (updateError) throw updateError;
+                            await loadAdminReferralRewards(panel);
+                        } catch (err) { window.alert("Could not approve bonus: " + err.message); approve.disabled = false; }
+                    });
+
+                    const reject = createElement("button", "REJECT BONUS", card);
+                    reject.type = "button";
+                    styleAdminButton(reject, "#d9534f");
+                    reject.addEventListener("click", async () => {
+                        if (!window.confirm("Reject this referral bonus?")) return;
+                        reject.disabled = true;
+                        try {
+                            const { error: updateError } = await db.from("referral_rewards")
+                                .update({ status: "rejected" }).eq("id", reward.id).eq("status", "pending");
+                            if (updateError) throw updateError;
+                            await loadAdminReferralRewards(panel);
+                        } catch (err) { window.alert("Could not reject bonus: " + err.message); reject.disabled = false; }
+                    });
+                }
+
+                if (reward.status === "approved") {
+                    const paid = createElement("button", "MARK AS PAID", card);
+                    paid.type = "button";
+                    styleAdminButton(paid);
+                    paid.addEventListener("click", async () => {
+                        const reference = window.prompt("Enter the genuine payment reference after you have sent the $1 payment:");
+                        if (!reference || !reference.trim()) return;
+                        if (!window.confirm("Confirm that the $1 payment has actually been sent and completed?")) return;
+                        paid.disabled = true;
+                        try {
+                            const { error: updateError } = await db.from("referral_rewards")
+                                .update({ status: "paid", payment_reference: reference.trim(), paid_at: new Date().toISOString() })
+                                .eq("id", reward.id).eq("status", "approved");
+                            if (updateError) throw updateError;
+                            await loadAdminReferralRewards(panel);
+                        } catch (err) { window.alert("Could not mark bonus as paid: " + err.message); paid.disabled = false; }
+                    });
+                }
+            });
+        } catch (error) {
+            console.error("Admin referral rewards error:", error);
+            summary.textContent = "Could not load referral rewards.";
+            list.replaceChildren();
+            createElement("p", error.message || "Unknown error", list);
+        } finally {
+            refresh.disabled = false;
+            refresh.textContent = "REFRESH REFERRAL REWARDS";
+        }
+    }
+
+    // ========================================
     // ADMIN DASHBOARD
     // ========================================
 
@@ -2950,6 +3050,20 @@ document.addEventListener("DOMContentLoaded", async function () {
                 withdrawalList.id = "mgAdminWithdrawalsList";
                 withdrawalRefresh.addEventListener("click", () => loadAdminWithdrawals(panel));
 
+                // REFERRAL REWARDS MANAGEMENT
+                createElement("hr", undefined, panel);
+                createElement("h2", "🤝 REFERRAL REWARDS MANAGEMENT", panel);
+                createElement("p", "Review $1 bonuses created after a referral qualifies. Approval is not payment; mark as paid only after sending the money and recording the real payment reference.", panel);
+                const referralSummary = createElement("h3", "REFERRAL REWARDS: Loading...", panel);
+                referralSummary.id = "mgAdminReferralRewardsSummary";
+                const referralRefresh = createElement("button", "REFRESH REFERRAL REWARDS", panel);
+                referralRefresh.id = "mgRefreshReferralRewards";
+                referralRefresh.type = "button";
+                styleAdminButton(referralRefresh);
+                const referralList = createElement("div", undefined, panel);
+                referralList.id = "mgAdminReferralRewardsList";
+                referralRefresh.addEventListener("click", () => loadAdminReferralRewards(panel));
+
                 // SECURITY NOTICE
 
                 createElement("hr", undefined, panel);
@@ -2975,7 +3089,8 @@ document.addEventListener("DOMContentLoaded", async function () {
                 loadAdminTransactions(panel),
                 loadAdminAdvertiserPayments(panel),
                 loadAdminCampaignFunding(panel),
-                loadAdminWithdrawals(panel)
+                loadAdminWithdrawals(panel),
+                loadAdminReferralRewards(panel)
             ]);
 
             return true;
