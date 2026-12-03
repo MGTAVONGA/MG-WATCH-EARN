@@ -816,9 +816,10 @@ document.addEventListener("DOMContentLoaded", async function () {
                 });
             }
 
-            const credits = transactions.filter(
-                item => String(item.transaction_type).toLowerCase() === "credit"
-            );
+            const credits = transactions.filter(item => {
+                const type = String(item.transaction_type || "").toLowerCase();
+                return type === "credit" || type === "referral_bonus";
+            });
 
             const debits = transactions.filter(
                 item => String(item.transaction_type).toLowerCase() === "debit"
@@ -846,13 +847,13 @@ document.addEventListener("DOMContentLoaded", async function () {
 
                     const amount = createElement(
                         "h3",
-                        (type === "credit" ? "+ " : type === "debit" ? "- " : "") +
+                        (["credit", "referral_bonus"].includes(type) ? "+ " : type === "debit" ? "- " : "") +
                         formatMoney(transaction.amount),
                         card
                     );
 
                     amount.style.color =
-                        type === "credit" ? "#00e5a0" :
+                        ["credit", "referral_bonus"].includes(type) ? "#00e5a0" :
                         type === "debit" ? "#ff7777" : "white";
 
                     createElement("p", "Type: " + type.toUpperCase(), card);
@@ -2598,15 +2599,24 @@ document.addEventListener("DOMContentLoaded", async function () {
                     approve.type = "button";
                     styleAdminButton(approve);
                     approve.addEventListener("click", async () => {
-                        if (!window.confirm("Approve this $1 referral bonus? Approval does not send money.")) return;
+                        if (!window.confirm("Approve this " + formatMoney(reward.bonus_amount, "USD") + " referral bonus? This immediately credits the referrer's internal USD wallet. It does not send an external payment.")) return;
                         approve.disabled = true;
+                        approve.textContent = "CREDITING WALLET...";
                         try {
-                            const { error: updateError } = await db.from("referral_rewards")
-                                .update({ status: "approved", approved_by: currentUser.id, approved_at: new Date().toISOString() })
-                                .eq("id", reward.id).eq("status", "pending");
-                            if (updateError) throw updateError;
+                            const { data: result, error: rpcError } = await db.rpc("admin_approve_referral_reward", {
+                                p_reward_id: reward.id
+                            });
+                            if (rpcError) throw rpcError;
+                            if (!result || result.success !== true) {
+                                throw new Error(result?.message || "The referral bonus credit was not confirmed.");
+                            }
+                            window.alert(result.message + " Amount: " + formatMoney(result.amount, "USD"));
                             await loadAdminReferralRewards(panel);
-                        } catch (err) { window.alert("Could not approve bonus: " + err.message); approve.disabled = false; }
+                        } catch (err) {
+                            window.alert("Could not approve and credit bonus: " + (err.message || "Unknown error"));
+                            approve.disabled = false;
+                            approve.textContent = "APPROVE BONUS";
+                        }
                     });
 
                     const reject = createElement("button", "REJECT BONUS", card);
@@ -3053,7 +3063,7 @@ document.addEventListener("DOMContentLoaded", async function () {
                 // REFERRAL REWARDS MANAGEMENT
                 createElement("hr", undefined, panel);
                 createElement("h2", "🤝 REFERRAL REWARDS MANAGEMENT", panel);
-                createElement("p", "Review $1 bonuses created after a referral qualifies. Approval is not payment; mark as paid only after sending the money and recording the real payment reference.", panel);
+                createElement("p", "Review $1 bonuses created after a referral qualifies. APPROVE BONUS immediately credits the referrer's internal USD wallet. MARK AS PAID is only for recording an external payout after it has actually been sent.", panel);
                 const referralSummary = createElement("h3", "REFERRAL REWARDS: Loading...", panel);
                 referralSummary.id = "mgAdminReferralRewardsSummary";
                 const referralRefresh = createElement("button", "REFRESH REFERRAL REWARDS", panel);
