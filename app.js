@@ -58,32 +58,6 @@ document.addEventListener("DOMContentLoaded", async function () {
     const advertisementMessage =
         document.getElementById("advertisementMessage");
 
-    // MOVIE CATALOGUE SEARCH AND CATEGORY FILTERS
-    const movieSearch = document.getElementById("mgMovieSearch");
-    const movieCards = Array.from(document.querySelectorAll(".mg-movie-card"));
-    const movieFilters = Array.from(document.querySelectorAll(".mg-movie-filter"));
-    let activeMovieFilter = "all";
-
-    function filterMovieCatalogue() {
-        const term = (movieSearch?.value || "").trim().toLowerCase();
-        movieCards.forEach((card) => {
-            const categories = (card.dataset.category || "").split(/\s+/);
-            const searchable = (card.dataset.search || card.textContent || "").toLowerCase();
-            const categoryMatch = activeMovieFilter === "all" || categories.includes(activeMovieFilter);
-            const searchMatch = !term || searchable.includes(term);
-            card.hidden = !(categoryMatch && searchMatch);
-        });
-    }
-
-    movieFilters.forEach((button) => {
-        button.addEventListener("click", () => {
-            activeMovieFilter = button.dataset.filter || "all";
-            movieFilters.forEach((item) => item.classList.toggle("active", item === button));
-            filterMovieCatalogue();
-        });
-    });
-    movieSearch?.addEventListener("input", filterMovieCatalogue);
-
     const advertiserCampaignForm =
         document.getElementById("advertiserCampaignForm");
 
@@ -425,8 +399,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         ].join(";");
 
         createElement("hr", undefined, panel);
-        const rewardsHeading = createElement("h2", "💰 MY REWARDS", panel);
-        rewardsHeading.id = "rewards";
+        createElement("h2", "💰 MY REWARDS", panel);
 
         createElement(
             "p",
@@ -453,8 +426,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         });
 
         createElement("hr", undefined, panel);
-        const historyHeading = createElement("h2", "🎬 MY WATCH HISTORY", panel);
-        historyHeading.id = "watch-history";
+        createElement("h2", "🎬 MY WATCH HISTORY", panel);
 
         createElement(
             "p",
@@ -471,8 +443,7 @@ document.addEventListener("DOMContentLoaded", async function () {
         historyList.id = "mgMyWatchHistory";
 
         createElement("hr", undefined, panel);
-        const transactionsHeading = createElement("h2", "📊 MY TRANSACTIONS", panel);
-        transactionsHeading.id = "transactions";
+        createElement("h2", "📊 MY TRANSACTIONS", panel);
 
         createElement(
             "p",
@@ -500,41 +471,8 @@ document.addEventListener("DOMContentLoaded", async function () {
             if (currentUser) loadUserActivity(currentUser);
         });
 
-        // REFERRAL PROGRAMME
         createElement("hr", undefined, panel);
-        const referralHeading = createElement("h2", "👥 INVITE FRIENDS", panel);
-        referralHeading.id = "referrals";
-        createElement("p", "Share your personal invitation link. Referral tracking is active; cash bonuses are not enabled.", panel);
-        const referralCodeLabel = createElement("p", "Your referral code: Loading...", panel);
-        referralCodeLabel.id = "mgReferralCode";
-        const referralLinkInput = createElement("input", undefined, panel);
-        referralLinkInput.id = "mgReferralLink";
-        referralLinkInput.type = "text";
-        referralLinkInput.readOnly = true;
-        referralLinkInput.style.cssText = "width:100%;max-width:520px;padding:10px;margin:6px 0;";
-        referralLinkInput.placeholder = "Your invitation link will appear here";
-        const referralCopy = createElement("button", "COPY INVITATION LINK", panel);
-        referralCopy.type = "button";
-        styleAdminButton(referralCopy);
-        referralCopy.addEventListener("click", async () => {
-            if (!referralLinkInput.value) return;
-            try {
-                await navigator.clipboard.writeText(referralLinkInput.value);
-                showMessage("Invitation link copied.", true);
-            } catch (_) {
-                referralLinkInput.focus();
-                referralLinkInput.select();
-                showMessage("Select and copy your invitation link.");
-            }
-        });
-        const referralStats = createElement("h3", "Loading referral statistics...", panel);
-        referralStats.id = "mgReferralStats";
-        const referralNote = createElement("small", "Referrals are counted after a new user registers through your link. No referral money is currently promised or credited.", panel);
-        referralNote.style.display = "block";
-
-        createElement("hr", undefined, panel);
-        const withdrawalHeading = createElement("h2", "💸 WITHDRAW MONEY", panel);
-        withdrawalHeading.id = "withdraw";
+        createElement("h2", "💸 WITHDRAW MONEY", panel);
         createElement("p", "Minimum withdrawal: $100 USD. Requests are reviewed by the MG WATCH & EARN administration team.", panel);
         const withdrawalForm = createElement("form", undefined, panel);
         withdrawalForm.id = "mgWithdrawalForm";
@@ -662,35 +600,6 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
     // ========================================
-    // USER REFERRAL DASHBOARD
-    // ========================================
-
-    async function loadMyReferralStats(panel) {
-        const codeLabel = panel.querySelector("#mgReferralCode");
-        const linkInput = panel.querySelector("#mgReferralLink");
-        const stats = panel.querySelector("#mgReferralStats");
-        if (!codeLabel || !linkInput || !stats) return;
-        try {
-            const { data, error } = await db.rpc("get_my_referral_stats");
-            if (error) throw error;
-            const row = Array.isArray(data) ? data[0] : data;
-            if (!row || !row.referral_code) throw new Error("Referral code is not available for this account yet.");
-            const code = String(row.referral_code);
-            const inviteUrl = new URL(window.location.href);
-            inviteUrl.hash = "account";
-            inviteUrl.searchParams.set("ref", code);
-            codeLabel.textContent = "Your referral code: " + code;
-            linkInput.value = inviteUrl.toString();
-            stats.textContent = "PEOPLE INVITED: " + Number(row.referral_count || 0) +
-                " | QUALIFIED: " + Number(row.qualified_count || 0);
-        } catch (error) {
-            console.error("Referral dashboard error:", error);
-            codeLabel.textContent = "Your referral code could not be loaded.";
-            stats.textContent = explainError(error);
-        }
-    }
-
-    // ========================================
     // LOAD USER ACTIVITY
     // ========================================
 
@@ -702,7 +611,6 @@ document.addEventListener("DOMContentLoaded", async function () {
 
         panel.hidden = false;
         loadUserWithdrawals(user);
-        loadMyReferralStats(panel);
 
         const rewardList = panel.querySelector("#mgMyRewardsList");
         const rewardSummary = panel.querySelector("#mgMyRewardSummary");
@@ -3036,7 +2944,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
                 const notice = createElement(
                     "p",
-                    "IMPORTANT: Only approve verified rewards covered by sponsor funding. Approval immediately credits the user's USD wallet. This does not send money to a bank account or mobile wallet.",
+                    "IMPORTANT SECURITY NOTICE: REWARD APPROVAL credits the user's USD wallet only when covered by verified sponsor funding. WITHDRAWAL APPROVAL deducts the requested amount from the user's wallet. Neither action sends money externally. Mark a withdrawal as PAID only after you have actually sent the money to the user's selected payment method.",
                     panel
                 );
 
@@ -3492,10 +3400,7 @@ document.addEventListener("DOMContentLoaded", async function () {
                 options: {
                     emailRedirectTo:
                         window.location.origin +
-                        window.location.pathname,
-                    data: {
-                        referral_code: (new URLSearchParams(window.location.search).get("ref") || "").trim().toUpperCase()
-                    }
+                        window.location.pathname
                 }
             });
 
