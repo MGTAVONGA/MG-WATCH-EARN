@@ -3070,7 +3070,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
                 const notice = createElement(
                     "p",
-                    "IMPORTANT: Only approve verified rewards covered by sponsor funding. Approval immediately credits the user's USD wallet. This does not send money to a bank account or mobile wallet.",
+                    "IMPORTANT: Only approve verified rewards covered by sponsor funding. Approval records admin approval only; it does NOT credit the user's USD wallet or send money to a bank account or mobile wallet. Mark as paid only after a real payment is sent and its reference is recorded.",
                     panel
                 );
 
