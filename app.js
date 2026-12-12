@@ -47,6 +47,8 @@ document.addEventListener("DOMContentLoaded", async function () {
 
     const registerForm = document.getElementById("registerForm");
     const loginForm = document.getElementById("loginForm");
+    const forgotPasswordLink = document.getElementById("forgotPasswordLink");
+    const resetPasswordForm = document.getElementById("resetPasswordForm");
     const logoutButton = document.getElementById("logoutButton");
     const message = document.getElementById("authMessage");
     const dashboard = document.getElementById("userDashboard");
@@ -3684,6 +3686,79 @@ document.addEventListener("DOMContentLoaded", async function () {
     });
 
     // ========================================
+    // FORGOT PASSWORD / PASSWORD RECOVERY
+    // ========================================
+
+    function showPasswordRecoveryForm() {
+        showLoginForms();
+        if (resetPasswordForm) resetPasswordForm.hidden = false;
+        if (forgotPasswordLink) forgotPasswordLink.hidden = true;
+        showMessage("Enter your new password below.", true);
+    }
+
+    if (forgotPasswordLink) {
+        forgotPasswordLink.addEventListener("click", async function (event) {
+            event.preventDefault();
+            const email = document.getElementById("loginEmail")?.value.trim();
+            if (!email) {
+                showMessage("Enter your email address in the login box first.");
+                document.getElementById("loginEmail")?.focus();
+                return;
+            }
+            forgotPasswordLink.style.pointerEvents = "none";
+            showMessage("Sending password reset email...", true);
+            try {
+                const redirectURL = new URL(window.location.href);
+                redirectURL.searchParams.set("mode", "recovery");
+                redirectURL.hash = "";
+                const { error } = await db.auth.resetPasswordForEmail(email, {
+                    redirectTo: redirectURL.toString()
+                });
+                if (error) throw error;
+                showMessage("If an account exists for this email, a password reset link has been sent. Check your inbox and spam folder.", true);
+            } catch (error) {
+                showMessage(explainError(error));
+            } finally {
+                forgotPasswordLink.style.pointerEvents = "";
+            }
+        });
+    }
+
+    if (resetPasswordForm) {
+        resetPasswordForm.addEventListener("submit", async function (event) {
+            event.preventDefault();
+            const password = document.getElementById("newPassword")?.value || "";
+            const confirmation = document.getElementById("confirmNewPassword")?.value || "";
+            if (password.length < 8) {
+                showMessage("Your password must contain at least 8 characters.");
+                return;
+            }
+            if (password !== confirmation) {
+                showMessage("The passwords do not match.");
+                return;
+            }
+            setLoading(resetPasswordForm, true);
+            showMessage("Updating your password...", true);
+            try {
+                const { error } = await db.auth.updateUser({ password });
+                if (error) throw error;
+                resetPasswordForm.reset();
+                resetPasswordForm.hidden = true;
+                if (forgotPasswordLink) forgotPasswordLink.hidden = false;
+                const cleanURL = new URL(window.location.href);
+                cleanURL.searchParams.delete("mode");
+                cleanURL.hash = "";
+                window.history.replaceState({}, document.title, cleanURL.toString());
+                showMessage("Your password has been changed successfully. You can now use your new password.", true);
+            } catch (error) {
+                showMessage(explainError(error));
+            } finally {
+                setLoading(resetPasswordForm, false);
+            }
+        });
+    }
+
+    // ========================================
     // LOGOUT
     // ========================================
 
@@ -3743,6 +3818,11 @@ document.addEventListener("DOMContentLoaded", async function () {
 
             if (error) throw error;
 
+            if (new URLSearchParams(window.location.search).get("mode") === "recovery") {
+                showPasswordRecoveryForm();
+                return;
+            }
+
             if (data.session) {
                 await loadUserAccount(data.session.user);
             } else {
@@ -3762,6 +3842,11 @@ document.addEventListener("DOMContentLoaded", async function () {
     // ========================================
 
     db.auth.onAuthStateChange((event, session) => {
+
+        if (event === "PASSWORD_RECOVERY") {
+            showPasswordRecoveryForm();
+            return;
+        }
 
         if (event === "SIGNED_OUT") {
             resetUserSession();
