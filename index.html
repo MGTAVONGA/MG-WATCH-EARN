@@ -190,6 +190,20 @@
 
         </form>
 
+        <p style="text-align:center;margin-top:14px;">
+            <a href="#" id="forgotPasswordLink" style="color:#00e5a0;">Forgot Password?</a>
+        </p>
+
+        <form id="resetPasswordForm" hidden style="margin-top:20px;">
+            <h3>Set a New Password</h3>
+            <p>Enter and confirm your new password below.</p>
+            <label for="newPassword">New password</label>
+            <input type="password" id="newPassword" placeholder="New password" minlength="8" autocomplete="new-password" required>
+            <label for="confirmNewPassword">Confirm new password</label>
+            <input type="password" id="confirmNewPassword" placeholder="Confirm new password" minlength="8" autocomplete="new-password" required>
+            <button type="submit">UPDATE PASSWORD</button>
+        </form>
+
     </div>
 
     <p id="authMessage"></p>
